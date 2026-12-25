@@ -23,6 +23,7 @@ on:
 permissions:
   id-token: write # Required for image-builder OIDC
   contents: read
+  actions: read   # required for reusable workflows (release report uploader)
 
 jobs:
   validate-release:
@@ -30,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: main
@@ -49,7 +50,7 @@ jobs:
         run: "./hack/scripts/check_artifacts_existence.sh ${{ inputs.name }}"
 
       - name: Setup python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.9'
           cache: 'pip'
@@ -70,12 +71,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
       - name: Cache Go dependencies
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: "go.mod" # This uses the Go version defined in the mod file, in contrast to setting a defined version.
 
@@ -88,12 +89,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
       - name: Setup Golang
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: "go.mod" # This uses the Go version defined in the mod file, in contrast to setting a defined version.
           cache: true
@@ -122,7 +123,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: main
@@ -163,16 +164,29 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
       - name: Check pre-requisites before publishing release
         run: ./hack/scripts/check_publish_release_prerequisites.sh ${{ inputs.name }}
 
+  upload-release-report:
+    name: Upload release report
+    # runs only if unit tests, integration tests and the image build passed
+    needs: [ run-unit-tests, ias-integration-test, build-image ]
+    if: ${{ !inputs.dry-run }}
+    permissions:
+      contents: read
+      actions: read # job-level permissions replace workflow-level ones; the uploader reads this run's job results
+    uses: kyma-project/compliancy/.github/workflows/notify-release-report.yml@9004358f37681a4fd7f5bf629fa1a1897ac28bda # main
+    secrets: inherit
+    with:
+      release_version: ${{ inputs.name }}
+
   publish-release:
     name: Publish release
-    needs: [ create-draft, check-prerequisites ]
+    needs: [ create-draft, check-prerequisites, upload-release-report ]
     if: ${{ !inputs.dry-run }}
     runs-on: ubuntu-latest
     permissions:
@@ -180,7 +194,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
